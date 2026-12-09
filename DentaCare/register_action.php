@@ -1,0 +1,8 @@
+<?php require 'config.php'; if($_SERVER['REQUEST_METHOD']!=='POST')go('register.php');check_csrf();
+$role=$_POST['role']??'';$first=trim($_POST['first_name']??'');$last=trim($_POST['last_name']??'');$middle=trim($_POST['middle_name']??'');$email=strtolower(trim($_POST['email']??''));$phone=trim($_POST['phone']??'');$birth=$_POST['birth_date']??'';$gender=$_POST['gender']??'';$address=trim($_POST['address']??'');$pass=$_POST['password']??'';
+if(!in_array($role,['patient','doctor'],true)||!$first||!$last||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($pass)<8||$pass!==($_POST['password2']??''))go('register.php?error=invalid');
+try{$db->begin_transaction();$hash=password_hash($pass,PASSWORD_DEFAULT);$active=1;$s=$db->prepare("INSERT INTO users(role,first_name,last_name,middle_name,email,phone,birth_date,gender,address,password_hash,is_active) VALUES(?,?,?,?,?,?,?,?,?,?,?)");$s->bind_param('ssssssssssi',$role,$first,$last,$middle,$email,$phone,$birth,$gender,$address,$hash,$active);$s->execute();$id=$db->insert_id;
+if($role==='patient'){$s=$db->prepare("INSERT INTO patient_cards(user_id) VALUES(?)");$s->bind_param('i',$id);$s->execute();}
+else{$specialty=trim($_POST['specialty']??'');$exp=(int)($_POST['experience']??0);$education=trim($_POST['education']??'');if(!$specialty)throw new Exception();$s=$db->prepare("INSERT INTO doctor_profiles(user_id,specialty,experience,education,approval_status) VALUES(?,?,?,?,'approved')");$s->bind_param('isis',$id,$specialty,$exp,$education);$s->execute();}
+$db->commit();header('Location: '.($role==='doctor'?'index.php?registered=doctor':'index.php'));exit;
+}catch(Throwable $e){$db->rollback();go('register.php?error=exists');}
